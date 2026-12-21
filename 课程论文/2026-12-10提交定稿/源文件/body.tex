@@ -1,0 +1,130 @@
+\title{基于 Cancer-Alterome 的 ERBB2 跨癌种\\改变归属与治疗反应证据句分类}
+\author{}
+\maketitle
+
+\begin{abstract}
+\input{abstract-results.tex}
+\end{abstract}
+
+\begin{IEEEkeywords}
+生物文本挖掘；ERBB2；句子分类；TF--IDF；逻辑回归；AI辅助参考标签
+\end{IEEEkeywords}
+
+\section{研究背景与目标}
+Cancer-Alterome收录癌症遗传改变及相关调控事件的文献证据，原论文图3(c)已展示ERBB2相关事件在32个癌种中的分布\cite{yao2024}。检索返回的证据句可能同时提到HER2表达和另一基因的多态性，仅凭词项共现容易误判改变的归属。治疗反应也涉及关系判定，例如一般的“预后较差”缺少治疗背景，无法据此判断耐药。
+
+PubTator 3.0支持按生物医学实体及其关系检索文献\cite{wei2024}。BioRED以摘要为单位标注多类实体之间的关系\cite{luo2022}。在临床试验摘要中，Nye等分别标出患者人群、干预措施和结局\cite{nye2018}。这些工作区分了实体、关系与结局。本文问的是，单独给出一条检索句，基础文本分类方法能否判断改变是否归于ERBB2，以及句子是否明确描述了ERBB2相关对象对治疗的敏感/有效或耐药/无效。
+
+BioBERT和PubMedBERT为生物医学文本建模提供了领域预训练方法\cite{lee2020,gu2022}。本文在既有资源上定义三项句子级标签，保留不确定标签U，用大语言模型构建银标准，以多数类、关键词规则和TF--IDF逻辑回归为对照分析分类错误。标签及判读片段回连原始记录和PubMed文献编号（PMID），跨癌种统计用于描述检索证据的覆盖。
+
+\section{数据来源与处理原则}
+\subsection{数据来源与规模}
+通过课程指定的Cancer-Alterome平台检索ERBB2，保留全部癌种。2026年9月24日下载原始表。表中有315条记录、303条不同证据句和266个不同PMID，涉及23个癌种。Cancer、Gene、PMID和Sentence四列均无空值。Gene列记录检索条件，改变归属按证据句判定。
+
+{\raggedright 原始文件为\texttt{CancerAlterome-query-download.tsv}。\\
+检索入口为\url{https://lit-evi.hzau.edu.cn/PanCancer/by-gene}。\par}
+
+\subsection{去重与溯源}
+按原始行顺序给315条记录编号，完全相同的原句按首次出现赋予同一编号，得到303个分类样本。每个样本可回查全部对应的PMID、癌种及原始行号。精确去重保留大小写、标点和措辞的差异。
+
+在各癌种内分别统计去重句数与独立PMID数。同一句若关联多个癌种，会进入各癌种的统计，在句子分类中只计一次。
+
+\section{任务定义与方法}
+\subsection{分类标签}
+表\ref{tab:labels}定义三个独立标签。每项取1、0或U，U表示句内证据不足。“改变”包括序列变异、融合、拷贝数变化、表达变化及其他明确的分子改变，如蛋白截短。判断依据是句子描述的归属。以“ERBB2扩增可能导致耐药”为例，扩增归属明确，耐药关系仍属推测。单独的HER2阳性状态不表示发生了改变。
+
+\begin{table}[t]
+\caption{句子级标签定义（各任务独立判断）}\label{tab:labels}
+\centering\small
+\begin{tabular}{p{0.17\columnwidth}p{0.70\columnwidth}}
+\toprule
+任务 & 判定口径\\\midrule
+改变归属 & 1：明确将改变归于ERBB2；0：未表达该关系、明确否定或属于其他主体；U：主体或关系无法由句内确定。\\
+敏感/有效 & 1：明确表达ERBB2相关对象对治疗敏感或治疗有效；0：未表达或明确否定该反应；U：关联或反应不明。\\
+耐药/无效 & 1：明确表达ERBB2相关对象对治疗耐药或治疗无效；0：未表达或明确否定该反应；U：关联或反应不明。\\\bottomrule
+\end{tabular}
+\end{table}
+
+敏感/有效与耐药/无效可以同为1，例如同一句分别描述对药物A敏感、对药物B耐药。两项治疗反应标签独立于改变归属标签。例如，即使句子只描述HER2阳性对象的治疗反应，仍可判定对应的治疗反应标签。
+
+标注时需区分治疗反应、疾病预后与药物不良反应（ADR）。没有治疗连接的生存差或侵袭性描述不计为治疗无效；毒性描述也不自动计为耐药。推测词若作用于目标关系本身则记U，若只是对明确观察的机制进行推测，则依据观察判断。多主体句必须明确改变和反应分别属于谁，不能根据关键词距离直接赋予参考标签。
+
+\subsection{AI辅助参考标签}
+已有研究在新闻与社交媒体文本上考察过大语言模型辅助标注\cite{gilardi2023}。弱监督研究也指出，自动产生的标签可能有噪声\cite{ratner2017}。本文在两个独立的模型会话中，按同一冻结指南对全部303句各标注一次。两个会话均接收相同的指南与提示词，以及分批提供的编号和原句。首轮标签与理由对次轮隐藏，癌种、PMID和划分身份对两轮隐藏。两轮输出留存后，依据指南逐项裁定分歧，句内证据仍不足时保留U。本文将这套未经独立人工验证的参考标签称为AI银标准。
+
+每句留存标签和判读理由，正类须附上支持目标关系的原文片段。保留可回查的片段与ERASER对文本证据的关注相近\cite{deyoung2020}。本研究只检查片段能否在原句定位，关系是否成立仍按标注指南判读。
+
+\subsection{方法对照}
+关键词规则和TF--IDF逻辑回归均将c-erbB-2、ERBB-2、HER-2及HER2归一为ERBB2，原文照录。多数类基线固定输出训练集的可判定多数标签，平票取0，用来观察类别不均衡时固定猜测能达到的表现。关键词规则检验显式词项共现的判别能力，按句号、分号、问号和感叹号切分文本，要求ERBB2与目标词出现在同一片段。敏感/有效与耐药/无效还要求该片段命中治疗词。若目标词或短语前的三个词含no、not或without，则抑制这次匹配。词表在训练试标后冻结。
+
+监督学习对照检验训练标签能否帮助词项特征区分两类。每条证据句作为一个文档，用词级一元组和二元组计算TF--IDF特征\cite{manning2008}，再用逻辑回归完成二分类。实现采用scikit-learn 1.5.1\cite{pedregosa2011,tfidf,logistic}。分词后保留否定词，不做词干化。词表和IDF在对应任务的可判定训练句上拟合，验证集和测试集沿用这套变换。
+
+达到评价门槛的任务分别训练分类器，模型输入只有句子文本。表\ref{tab:config}列出固定参数，采用默认决策边界。
+
+\begin{table}[t]
+\caption{方法配置及可使用信息}\label{tab:config}
+\centering\small
+\begin{tabular}{p{0.22\columnwidth}p{0.65\columnwidth}}
+\toprule
+项目 & 固定设计\\\midrule
+多数类 & 按训练可判定标签计数；平票取0。\\
+关键词规则 & 训练试标后冻结；别名、改变或反应词与三词否定窗口。\\
+TF--IDF & 词级(1,2)gram；小写化；不删停用词；最小文档频次1；平滑IDF、L2归一化。\\
+逻辑回归 & $C=1$，L2正则，lbfgs；类别权重balanced；最大迭代1000；默认分类边界。\\
+随机性与输入 & 固定种子42；仅句子文本；按任务独立建模。\\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{实验设置}
+\subsection{分组划分与指南冻结}
+同篇文献的不同句子可能共享表述与研究背景，完全相同的原句也可能来自多条记录。为减少训练和测试之间的信息泄漏，将共享PMID或完全相同原句的记录连接起来，再以连通分量为划分单位。同原句连起的记录即使PMID不同，也随所在组一起划分。随后按最小原始行号排序各组，以种子42随机排列，按组数约60\%/20\%/20\%划分训练、验证和测试。具体取训练组数为$\lfloor0.6G\rfloor$、验证为$\lfloor0.2G\rfloor$，剩余为测试，其中$G$为组数。实际规模见表\ref{tab:split}。三个集合的PMID及完全相同的原句均无交叉。
+
+从训练集不放回抽取30句试标，抽样独立使用种子42。标注指南v1.2补充了HER2/neu等别名，并明确分子状态变化与通路激活的判定边界。关键词规则和逻辑回归沿用四种别名的映射。冻结指南后，试标句与其余句子一起进入两次正式标注。每轮独立打乱句序并分成21批，每批最多15句。同批文本可能影响模型判断。
+
+关键词词表和匹配规则仅使用训练试标材料制定。两次模型标注完成并裁定分歧后，冻结参考标签，再按固定配置训练和评价分类器。实验记录保留模型原始输出、指南和提示词版本。标注所用大语言模型的具体后端版本及生成温度无法从运行记录中核实。
+
+\subsection{可评价条件}
+每项任务独立排除U。训练集各类至少有5例，验证集和测试集各类至少有2例，才比较三种方法。未达到门槛的任务只报告标签分布和案例。验证集用于检查类别样本数，三种方法在同一组可判定测试句上比较。
+
+\subsection{评价指标与解释范围}
+类别不均衡时，分开报告精确率和召回率有助于解释少数类表现\cite{saito2015}。本文按正、负类分别列出精确率（Precision）、召回率（Recall）、F1、样本数和混淆矩阵\cite{metrics}。计算某一类别的指标时，将该类别临时视为正类，以AI银标准为参照。TP、FP、FN分别为真阳性、假阳性、假阴性数。
+\begin{equation}
+\begin{aligned}
+P&=\frac{TP}{TP+FP},\qquad R=\frac{TP}{TP+FN},\\
+F_1&=\frac{2TP}{2TP+FP+FN}.
+\end{aligned}
+\end{equation}
+某项方法没有预测某一类别时，该类别的精确率未定义。若测试集中确有该类样本，而该方法未识别出任何一例，则召回率和F1均为0。
+
+各集合分别列出1、0和U的数量。可判定率以全部303条去重句子为分母，以标签为1或0的句数为分子。分类指标衡量可判定测试句上模型与银标准的一致程度。
+
+\input{empirical-results.tex}
+
+\section{结论与局限}
+在本次划分的可判定测试句中，关键词规则找回了部分改变归属负例和敏感/有效正例，TF--IDF逻辑回归在这两类上的召回率均为0。多基因句中的错误归属以及治疗词与反应词的漏配，说明按句分类时需要分别核对改变主体、治疗对象和结局。耐药/无效因验证集缺少正例，仅给出分布和案例。
+
+单次检索的癌种覆盖不均，癌种句数受文献收录和检索范围影响，无法据此推断疗效差异。分组后近似转述仍可能跨集合。两项测试的少数类各只有5条和6条，每多判对或判错一条，召回率便变化20或约17个百分点，方法比较限于本次划分。测试按任务排除U，所得指标衡量与AI银标准的一致程度。
+
+两轮模型判读仍可能共享偏差，参考标签尚无独立人工验证。可优先盲审第262和263句的耐药/无效标签，逐句指出ERBB2相关对象、治疗和结局，并区分相对生存差异与明确的耐药或无效陈述。
+
+\IEEEtriggeratref{6}
+\begin{thebibliography}{99}
+\raggedright
+\bibitem{yao2024} X. Yao, Z. He, Y. Liu, Y. Wang, S. Ouyang, and J. Xia, ``Cancer-Alterome: a literature-mined resource for regulatory events caused by genetic alterations in cancer,'' \emph{Scientific Data}, vol. 11, art. 265, 2024, doi: 10.1038/s41597-024-03083-9.
+\bibitem{wei2024} C.-H. Wei et al., ``PubTator 3.0: an AI-powered literature resource for unlocking biomedical knowledge,'' \emph{Nucleic Acids Research}, vol. 52, no. W1, pp. W540--W546, 2024, doi: 10.1093/nar/gkae235.
+\bibitem{luo2022} L. Luo et al., ``BioRED: a rich biomedical relation extraction dataset,'' \emph{Briefings in Bioinformatics}, vol. 23, no. 5, art. bbac282, 2022, doi: 10.1093/bib/bbac282.
+\bibitem{nye2018} B. Nye et al., ``A corpus with multi-level annotations of patients, interventions and outcomes to support language processing for medical literature,'' in \emph{Proc. ACL}, 2018, pp. 197--207, doi: 10.18653/v1/P18-1019.
+\bibitem{lee2020} J. Lee et al., ``BioBERT: a pre-trained biomedical language representation model for biomedical text mining,'' \emph{Bioinformatics}, vol. 36, no. 4, pp. 1234--1240, 2020, doi: 10.1093/bioinformatics/btz682.
+\bibitem{gu2022} Y. Gu et al., ``Domain-specific language model pretraining for biomedical natural language processing,'' \emph{ACM Trans. Comput. Healthcare}, vol. 3, no. 1, art. 2, 2022, doi: 10.1145/3458754.
+\bibitem{gilardi2023} F. Gilardi, M. Alizadeh, and M. Kubli, ``ChatGPT outperforms crowd workers for text-annotation tasks,'' \emph{Proc. Natl. Acad. Sci. USA}, vol. 120, no. 30, art. e2305016120, 2023, doi: 10.1073/pnas.2305016120.
+\bibitem{ratner2017} A. Ratner, S. H. Bach, H. Ehrenberg, J. Fries, S. Wu, and C. Ré, ``Snorkel: rapid training data creation with weak supervision,'' \emph{Proc. VLDB Endow.}, vol. 11, no. 3, pp. 269--282, 2017, doi: 10.14778/3157794.3157797.
+\bibitem{deyoung2020} J. DeYoung et al., ``ERASER: a benchmark to evaluate rationalized NLP models,'' in \emph{Proc. ACL}, 2020, pp. 4443--4458, doi: 10.18653/v1/2020.acl-main.408.
+\bibitem{manning2008} C. D. Manning, P. Raghavan, and H. Sch\"utze, \emph{Introduction to Information Retrieval}. Cambridge University Press, 2008. [在线]. \url{https://nlp.stanford.edu/IR-book/}
+\bibitem{pedregosa2011} F. Pedregosa et al., ``Scikit-learn: machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+\bibitem{tfidf} scikit-learn developers, ``TfidfVectorizer,'' scikit-learn 1.5 文档. [在线]. \url{https://scikit-learn.org/1.5/modules/generated/sklearn.feature_extraction.text.TfidfVectorizer.html} [访问：2026-10-21].
+\bibitem{logistic} scikit-learn developers, ``LogisticRegression,'' scikit-learn 1.5 文档. [在线]. \url{https://scikit-learn.org/1.5/modules/generated/sklearn.linear_model.LogisticRegression.html} [访问：2026-10-21].
+\bibitem{saito2015} T. Saito and M. Rehmsmeier, ``The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets,'' \emph{PLoS One}, vol. 10, no. 3, art. e0118432, 2015, doi: 10.1371/journal.pone.0118432.
+\bibitem{metrics} scikit-learn developers, ``precision\_recall\_fscore\_support,'' scikit-learn 1.5 文档. [在线]. \url{https://scikit-learn.org/1.5/modules/generated/sklearn.metrics.precision_recall_fscore_support.html} [访问：2026-10-21].
+\end{thebibliography}
+\end{document}
+

@@ -1,0 +1,37 @@
+# 课程材料 / 内部文件 / 大文件（不入库）
+实验/
+实验一/
+tex-build-scratch/
+brown/
+老师批注/
+老师的建议.txt
+期末/
+理论课件/
+实验课件/
+JingboSlides*.pdf
+template-latex.zip
+reference/
+BIBM-Latex/
+课程论文/2026-12-10评审修订/
+课程论文/老师示例/
+实验记录/
+
+# LaTeX 编译产物
+**/编译产物/
+**/预览/
+*.aux
+*.bbl
+*.blg
+*.log
+*.synctex.gz
+*.out
+*.toc
+
+# Python
+__pycache__/
+*.pyc
+
+# IDE / agent 工作区
+.idea/
+.cursor/
+.vscode/

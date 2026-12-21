@@ -1,0 +1,4 @@
+lineno.sty: https://mirrors.ctan.org/macros/latex/contrib/lineno.zip
+Retrieved: 2026-09-24
+License: LPPL; header retained.
+IEEEtran.cls: copied unchanged from BIBM-Latex.
